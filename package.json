@@ -1,0 +1,35 @@
+{
+  "name": "alumni-site",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Unified Fullstack Alumni Web Portal with React JSX, Tailwind CSS, Express, and Optimized MongoDB",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "concurrently \"node server.js\" \"vite --port 3000\"",
+    "build": "vite build",
+    "server": "node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.3",
+    "lucide-react": "^1.16.0",
+    "mongoose": "^9.4.1",
+    "multer": "^2.1.1",
+    "nodemailer": "^10.3.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^6.2.0"
+  }
+}
