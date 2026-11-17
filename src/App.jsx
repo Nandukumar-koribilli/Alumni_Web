@@ -65,8 +65,17 @@ function AppRouter() {
     if (user && !loading) {
       const redirectTriggers = ['home', '', 'login-selection', 'user-login', 'user-register', 'admin-login', 'login'];
       if (redirectTriggers.includes(currentTab)) {
-        const dest = isAdmin ? 'dashboard' : 'user-dashboard';
-        navigateTo(dest);
+        // First-time alumni must complete their profile before accessing the dashboard
+        if (!isAdmin && !user.profileCompleted) {
+          navigateTo('profile');
+        } else {
+          const dest = isAdmin ? 'dashboard' : 'user-dashboard';
+          navigateTo(dest);
+        }
+      }
+      // Block non-admin users who haven't completed their profile from accessing anything except profile
+      if (!isAdmin && !user.profileCompleted && currentTab !== 'profile') {
+        navigateTo('profile');
       }
     }
   }, [user, loading, currentTab, isAdmin]);

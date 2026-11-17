@@ -88,5 +88,12 @@ export const api = {
   sendContact: (data) => request('/contacts', { method: 'POST', body: JSON.stringify(data) }),
   getContacts: () => request('/contacts/admin/all'),
   subscribeNewsletter: (data) => request('/subscribers', { method: 'POST', body: JSON.stringify(data) }),
-  getSubscribers: () => request('/subscribers/admin/all')
+  getSubscribers: () => request('/subscribers/admin/all'),
+
+  // Alumni Dropdown Login (Cascading)
+  getLoginYears: () => request('/alumni-login/years'),
+  getLoginCourses: (year) => request(`/alumni-login/courses?year=${encodeURIComponent(year)}`),
+  getLoginRegNos: (year, course) => request(`/alumni-login/regnos?year=${encodeURIComponent(year)}&course=${encodeURIComponent(course)}`),
+  getLoginNames: (year, course, regNo) => request(`/alumni-login/names?year=${encodeURIComponent(year)}&course=${encodeURIComponent(course)}&regNo=${encodeURIComponent(regNo)}`),
+  alumniLogin: (data) => request('/auth/alumni-login', { method: 'POST', body: JSON.stringify(data) })
 };

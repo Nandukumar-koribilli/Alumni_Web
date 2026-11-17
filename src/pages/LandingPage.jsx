@@ -63,17 +63,13 @@ export default function LandingPage({ onNavigate }) {
                 <span className="text-[10px] font-black uppercase tracking-[0.34em] text-cyan-700">GVPIHLR</span>
               </div>
 
-              <p className="text-[10px] uppercase tracking-[0.38em] font-black text-cyan-700 sm:text-xs">
-                Gayatri Vidya Parishad &amp; Gayatri Grads Association
-              </p>
+              <h2 className="mx-auto max-w-4xl text-lg sm:text-2xl md:text-3xl font-black tracking-tight text-slate-900 leading-snug">
+                Gayatri Vidya Parishad Institute of Higher Learning and Research
+              </h2>
 
               <h1 className="mx-auto max-w-5xl text-[clamp(1.5rem,3.5vw,3.2rem)] font-black leading-[1.08] tracking-[-0.05em] text-slate-900">
-                Welcome to <span className="bg-gradient-to-r from-blue-700 via-cyan-700 to-indigo-700 bg-clip-text text-transparent"> GVPIHLR</span>
+                <span className="bg-gradient-to-r from-blue-700 via-cyan-700 to-indigo-700 bg-clip-text text-transparent"> GaGA</span>
               </h1>
-
-              <p className="mx-auto max-w-3xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Empowering students with quality education and fostering lifelong connections through our vibrant alumni community of 30,000+ graduates across the globe.
-              </p>
 
               <div className="flex flex-col gap-4 pt-4 sm:flex-row sm:justify-center">
                 <button
@@ -107,8 +103,8 @@ export default function LandingPage({ onNavigate }) {
                 </div>
               </div>
               <figcaption className="text-center">
-                <p className="text-[11px] font-black uppercase tracking-[0.24em] text-cyan-800">Gayatri Grads</p>
-                <p className="text-[10px] text-slate-500 font-medium">Alumni Association</p>
+                <p className="text-[11px] font-black uppercase tracking-[0.24em] text-cyan-800">GaGA</p>
+                <p className="text-[10px] text-slate-500 font-medium">Gayatri Grads Association</p>
               </figcaption>
             </figure>
 
@@ -125,7 +121,7 @@ export default function LandingPage({ onNavigate }) {
               </div>
               <figcaption className="text-center">
                 <p className="text-[11px] font-black uppercase tracking-[0.24em] text-amber-800">GVPIHLR</p>
-                <p className="text-[10px] text-slate-500 font-medium">Gayatri Vidya Parishad</p>
+                <p className="text-[10px] text-slate-500 font-medium">Institute of Higher Learning and Research</p>
               </figcaption>
             </figure>
           </div>
@@ -221,7 +217,7 @@ export default function LandingPage({ onNavigate }) {
                 <img src="/images/logos/gvp-college-seal.jpg" alt="GVP Seal" className="w-12 h-12 rounded-full border-2 border-[#d4af37] object-cover" />
                 <div>
                   <p className="text-sm font-black text-white tracking-wide">Gayatri Vidya Parishad</p>
-                  <p className="text-[10px] font-semibold text-violet-300/80 tracking-wider uppercase">Gayatri Grads Alumni Association</p>
+                  <p className="text-[10px] font-semibold text-violet-300/80 tracking-wider uppercase">Gayatri Grads Association</p>
                 </div>
               </div>
               <p className="text-xs text-indigo-200/70 leading-relaxed max-w-xs">

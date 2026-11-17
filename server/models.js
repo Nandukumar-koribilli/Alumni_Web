@@ -172,6 +172,29 @@ const subscriberSchema = new mongoose.Schema({
   subscribedAt: { type: Date, default: Date.now }
 });
 
+// --- 13. Alumni Profile (from Souvenir Excel) ---
+const alumniProfileSchema = new mongoose.Schema({
+  year: { type: String, required: true, trim: true, index: true },
+  course: { type: String, required: true, trim: true, index: true },
+  regNo: { type: String, required: true, trim: true, index: true },
+  name: { type: String, required: true, trim: true, index: true }
+}, { timestamps: true });
+
+alumniProfileSchema.index({ year: 1, course: 1 });
+alumniProfileSchema.index({ year: 1, course: 1, regNo: 1 });
+alumniProfileSchema.index({ year: 1, course: 1, regNo: 1, name: 1 }, { unique: true });
+
+// --- 14. Course Offered (from Year-wise Programs Excel) ---
+const courseOfferedSchema = new mongoose.Schema({
+  year: { type: Number, required: true, index: true },
+  degree: { type: String, required: true, trim: true, index: true },
+  specialization: { type: String, default: '', trim: true },
+  institution: { type: String, default: '', trim: true },
+  remarks: { type: String, default: '', trim: true }
+}, { timestamps: true });
+
+courseOfferedSchema.index({ year: 1, degree: 1 });
+
 module.exports = {
   User: mongoose.models.User || mongoose.model('User', userSchema),
   AlumniRecord: mongoose.models.AlumniRecord || mongoose.model('AlumniRecord', alumniRecordSchema),
@@ -184,5 +207,7 @@ module.exports = {
   Sponsor: mongoose.models.Sponsor || mongoose.model('Sponsor', sponsorSchema),
   Entrepreneur: mongoose.models.Entrepreneur || mongoose.model('Entrepreneur', entrepreneurSchema),
   Contact: mongoose.models.Contact || mongoose.model('Contact', contactSchema),
-  Subscriber: mongoose.models.Subscriber || mongoose.model('Subscriber', subscriberSchema)
+  Subscriber: mongoose.models.Subscriber || mongoose.model('Subscriber', subscriberSchema),
+  AlumniProfile: mongoose.models.AlumniProfile || mongoose.model('AlumniProfile', alumniProfileSchema),
+  CourseOffered: mongoose.models.CourseOffered || mongoose.model('CourseOffered', courseOfferedSchema)
 };

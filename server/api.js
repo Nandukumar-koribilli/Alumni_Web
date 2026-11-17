@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const {
   User, AlumniRecord, Event, AlumniStory, AlumniStack,
   Notification, GalleryImage, HeritageEvent, Sponsor,
-  Entrepreneur, Contact, Subscriber
+  Entrepreneur, Contact, Subscriber, AlumniProfile, CourseOffered
 } = require('./models');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'gvp-alumni-portal-secret-key-2024';
@@ -110,6 +110,9 @@ router.get('/auth/me', requireAuth, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password').lean();
     if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.email && user.email.endsWith('@gvp-alumni.local')) {
+      user.email = '';
+    }
     res.json({ success: true, data: user });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -121,8 +124,20 @@ router.put('/auth/profile', requireAuth, async (req, res) => {
     const update = { ...req.body, profileCompleted: true };
     delete update.password;
     delete update.role;
-    delete update.email;
+    if (update.email && !update.email.endsWith('@gvp-alumni.local')) {
+      const cleanEmail = String(update.email).trim().toLowerCase();
+      const existing = await User.findOne({ email: cleanEmail, _id: { $ne: req.user.id } });
+      if (existing) {
+        return res.status(409).json({ success: false, message: 'This email is already registered to another account' });
+      }
+      update.email = cleanEmail;
+    } else {
+      delete update.email;
+    }
     const user = await User.findByIdAndUpdate(req.user.id, update, { new: true }).select('-password').lean();
+    if (user && user.email && user.email.endsWith('@gvp-alumni.local')) {
+      user.email = '';
+    }
     res.json({ success: true, user, message: 'Profile updated' });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -142,6 +157,141 @@ router.get('/auth/users', requireAdmin, async (req, res) => {
 // ==========================================
 // 2. ALUMNI DIRECTORY & RECORDS (HIGH PERFORMANCE)
 // ==========================================
+
+// ==========================================
+// 1b. ALUMNI DROPDOWN LOGIN (Cascading Dropdowns)
+// ==========================================
+
+// Get all distinct years from AlumniProfile
+router.get('/alumni-login/years', async (req, res) => {
+  try {
+    const years = await AlumniProfile.distinct('year');
+    years.sort((a, b) => Number(a) - Number(b));
+    res.json({ success: true, data: years });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Get courses available for a given year (from CourseOffered collection)
+// Returns combined "Degree - Specialization" strings, plus any courses in AlumniProfile for that year
+router.get('/alumni-login/courses', async (req, res) => {
+  try {
+    const { year } = req.query;
+    if (!year) return res.status(400).json({ success: false, message: 'Year is required' });
+
+    const numYear = Number(year);
+
+    // Get courses from CourseOffered that existed by this year (year commenced <= selected year)
+    const offeredCourses = await CourseOffered.find({ year: { $lte: numYear } }).lean();
+
+    // Build a unique list of "Degree - Specialization"
+    const courseSet = new Set();
+    for (const c of offeredCourses) {
+      const label = c.specialization ? `${c.degree} - ${c.specialization}` : c.degree;
+      courseSet.add(label);
+    }
+
+    // Also get courses that alumni actually enrolled in for this year
+    const profileCourses = await AlumniProfile.distinct('course', { year: String(year) });
+    for (const pc of profileCourses) {
+      courseSet.add(pc);
+    }
+
+    const courses = Array.from(courseSet).sort();
+    res.json({ success: true, data: courses });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Get registration numbers for a given year + course
+router.get('/alumni-login/regnos', async (req, res) => {
+  try {
+    const { year, course } = req.query;
+    if (!year || !course) return res.status(400).json({ success: false, message: 'Year and course are required' });
+
+    const regNos = await AlumniProfile.distinct('regNo', { year: String(year), course });
+    regNos.sort();
+    res.json({ success: true, data: regNos });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Get names for a given year + course + regNo
+router.get('/alumni-login/names', async (req, res) => {
+  try {
+    const { year, course, regNo } = req.query;
+    if (!year || !course || !regNo) return res.status(400).json({ success: false, message: 'Year, course, and regNo are required' });
+
+    const names = await AlumniProfile.distinct('name', { year: String(year), course, regNo });
+    names.sort();
+    res.json({ success: true, data: names });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Alumni Login via dropdown selection (no password needed — verified by matching the imported record)
+router.post('/auth/alumni-login', async (req, res) => {
+  try {
+    const { year, course, regNo, name } = req.body;
+    if (!year || !course || !regNo || !name) {
+      return res.status(400).json({ success: false, message: 'All fields are required' });
+    }
+
+    // Verify this combination exists in the imported profiles
+    const profile = await AlumniProfile.findOne({
+      year: String(year),
+      course,
+      regNo,
+      name
+    }).lean();
+
+    if (!profile) {
+      return res.status(401).json({ success: false, message: 'No matching alumni record found. Please check your details.' });
+    }
+
+    // Check if a User account already exists for this regNo
+    let user = await User.findOne({ regdNo: regNo });
+
+    if (!user) {
+      // Auto-create a user account for this alumni
+      const bcrypt = require('bcryptjs');
+      const defaultPassword = await bcrypt.hash(regNo, 10); // default password = regNo
+      user = await User.create({
+        name: name.trim(),
+        email: `${regNo.toLowerCase()}@gvp-alumni.local`, // placeholder email
+        password: defaultPassword,
+        role: 'alumni',
+        passingYear: year,
+        regdNo: regNo,
+        course: course,
+        profileCompleted: false
+      });
+    }
+
+    const token = signToken(user);
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email && !user.email.endsWith('@gvp-alumni.local') ? user.email : '',
+        role: user.role,
+        profileCompleted: user.profileCompleted,
+        passingYear: user.passingYear,
+        regdNo: user.regdNo,
+        course: user.course
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: 'Login failed', error: err.message });
+  }
+});
+
 router.get('/alumni-records/summary', async (req, res) => {
   try {
     const [totalAlumni, totalEvents, verifiedGrads, distinctIndustries] = await Promise.all([
@@ -222,8 +372,13 @@ router.get('/alumni-records/me', requireAuth, async (req, res) => {
 router.put('/alumni-records/me', requireAuth, async (req, res) => {
   try {
     const data = { ...req.body, userId: req.user.id };
-    const cleanEmail = (req.user.email || req.body.email || '').toLowerCase().trim();
-    data.email = cleanEmail;
+    const cleanEmail = (req.body.email || req.user.email || '').toLowerCase().trim();
+    if (cleanEmail) {
+      data.email = cleanEmail;
+      if (!cleanEmail.endsWith('@gvp-alumni.local')) {
+        await User.findByIdAndUpdate(req.user.id, { email: cleanEmail, profileCompleted: true });
+      }
+    }
 
     const record = await AlumniRecord.findOneAndUpdate(
       { userId: req.user.id },
