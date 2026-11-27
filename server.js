@@ -10,9 +10,6 @@ const apiRoutes = require('./server/api');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Connect to MongoDB
-connectDB();
-
 // Fast Middlewares
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '10mb' }));
@@ -44,6 +41,7 @@ if (fs.existsSync(distDir)) {
 }
 
 if (require.main === module) {
+  connectDB();
   app.listen(PORT, () => {
     console.log(`\n🚀 GVP Alumni Site Unified Server running on port ${PORT}`);
     console.log(`📡 API Endpoints live at http://localhost:${PORT}/api`);
