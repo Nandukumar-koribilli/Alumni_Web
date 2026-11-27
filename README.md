@@ -75,3 +75,7 @@ npm run build
 npm start
 ```
 - Unified Production App: `http://localhost:5000`
+
+### Deploy to Vercel
+
+Vercel serves the Vite build from `dist` and routes `/api/*` requests through the Express serverless function in `api/[...path].js`. Configure `MONGO_URI` and `JWT_SECRET` in the Vercel project's environment variables before deploying; the alumni login dropdowns require the MongoDB database to be reachable.
