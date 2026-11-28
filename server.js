@@ -21,11 +21,22 @@ app.use(express.static(publicDir, { maxAge: '1d' }));
 app.use('/images', express.static(path.join(publicDir, 'images'), { maxAge: '7d' }));
 app.use('/home-gallery', express.static(path.join(publicDir, 'home-gallery'), { maxAge: '7d' }));
 
-// Mount API routes
-app.use('/api', apiRoutes);
+// Ensure MongoDB connection before handling requests (crucial for serverless cold-starts)
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+  } catch (err) {
+    console.error('[DB Middleware] Error connecting to MongoDB:', err.message);
+  }
+  next();
+});
 
-// Health check route
-app.get('/api/health', (req, res) => {
+// Mount API routes (support both /api/* and /* in case rewrite strips prefix)
+app.use('/api', apiRoutes);
+app.use(apiRoutes);
+
+// Health check routes
+app.get(['/api/health', '/health'], (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString(), service: 'alumni-site-unified' });
 });
 

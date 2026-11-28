@@ -165,10 +165,17 @@ router.get('/auth/users', requireAdmin, async (req, res) => {
 // Get all distinct years from AlumniProfile
 router.get('/alumni-login/years', async (req, res) => {
   try {
-    const years = await AlumniProfile.distinct('year');
+    let years = await AlumniProfile.distinct('year');
+    if (!years || years.length === 0) {
+      const courseYears = await CourseOffered.distinct('year');
+      if (courseYears && courseYears.length > 0) {
+        years = courseYears.map(String);
+      }
+    }
     years.sort((a, b) => Number(a) - Number(b));
     res.json({ success: true, data: years });
   } catch (err) {
+    console.error('[API /alumni-login/years] Error:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 });

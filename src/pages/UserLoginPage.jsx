@@ -41,14 +41,23 @@ export default function UserLoginPage({ onNavigate }) {
   }, [user, onNavigate]);
 
   // Load years on mount
-  useEffect(() => {
+  const fetchYears = () => {
     setLoadingYears(true);
+    setError('');
     api.getLoginYears()
       .then(res => {
-        if (res.success) setYears(res.data || []);
+        if (res.success && Array.isArray(res.data)) {
+          setYears(res.data);
+        } else {
+          setError(res.message || 'Failed to load years');
+        }
       })
-      .catch(() => setError('Failed to load years'))
+      .catch((err) => setError(err.message || 'Failed to load years'))
       .finally(() => setLoadingYears(false));
+  };
+
+  useEffect(() => {
+    fetchYears();
   }, []);
 
   // When year changes → load courses
@@ -194,8 +203,17 @@ export default function UserLoginPage({ onNavigate }) {
             </p>
 
             {error && (
-              <div className="mt-4 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-semibold">
-                {error}
+              <div className="mt-4 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 font-semibold flex items-center justify-between">
+                <span>{error}</span>
+                {error.includes('Failed to load') && (
+                  <button
+                    type="button"
+                    onClick={fetchYears}
+                    className="ml-2 font-bold underline hover:text-rose-950 cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
             {success && (

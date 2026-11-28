@@ -1,10 +1,12 @@
 const mongoose = require('mongoose');
 const dns = require('dns');
 
-// Google Public DNS for reliable SRV lookups on Windows
-try {
-  dns.setServers(['8.8.8.8', '8.8.4.4']);
-} catch (e) {}
+// Google Public DNS for reliable SRV lookups on Windows local environment
+if (process.platform === 'win32') {
+  try {
+    dns.setServers(['8.8.8.8', '8.8.4.4']);
+  } catch (e) {}
+}
 
 let cachedConnection = null;
 
