@@ -73,6 +73,10 @@ function AppRouter() {
           navigateTo(dest);
         }
       }
+      // In Admin Panel, keep admin users strictly inside the Admin Dashboard section
+      if (isAdmin && currentTab !== 'dashboard' && currentTab !== 'admin') {
+        navigateTo('dashboard');
+      }
       // Block non-admin users who haven't completed their profile from accessing anything except profile
       if (!isAdmin && !user.profileCompleted && currentTab !== 'profile') {
         navigateTo('profile');
@@ -117,6 +121,9 @@ function AppRouter() {
 
   // ── LOGGED IN → Show EVERYTHING inside AppLayout (Sidebar + Header + Content + Footer) ──
   const renderPage = () => {
+    if (isAdmin) {
+      return <AdminPage onNavigate={navigateTo} />;
+    }
     switch (currentTab) {
       // Direct dashboard routes
       case 'user-dashboard':

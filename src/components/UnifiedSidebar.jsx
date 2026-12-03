@@ -97,8 +97,11 @@ export default function UnifiedSidebar({ isOpen, onClose, currentTab, onNavigate
 
         {/* Sidebar Navigation Items List */}
         <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-6 scrollbar-thin scrollbar-thumb-slate-700">
-          {/* SECTION 1: DASHBOARD */}
-          <div>
+          {/* SECTION 1 & 2: REGULAR USER NAVIGATION (HIDDEN IN ADMIN PANEL) */}
+          {!isAdmin && (
+            <>
+              {/* SECTION 1: DASHBOARD */}
+              <div>
             <div className="px-3 pb-2 flex items-center justify-between">
               <span className="text-[10px] font-black uppercase tracking-[0.24em] text-cyan-400/90">
                 Dashboard
@@ -446,6 +449,8 @@ export default function UnifiedSidebar({ isOpen, onClose, currentTab, onNavigate
               </div>
             </div>
           </div>
+            </>
+          )}
 
           {/* SECTION 3: ADMIN CONSOLE (ONLY FOR ADMIN USERS) */}
           {isAdmin && (

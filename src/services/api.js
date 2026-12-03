@@ -20,8 +20,9 @@ export const clearAuthToken = () => {
 
 const request = async (endpoint, options = {}) => {
   const token = getAuthToken();
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { 'x-auth-token': token } : {}),
     ...(options.headers || {})
   };
@@ -95,5 +96,37 @@ export const api = {
   getLoginCourses: (year) => request(`/alumni-login/courses?year=${encodeURIComponent(year)}`),
   getLoginRegNos: (year, course) => request(`/alumni-login/regnos?year=${encodeURIComponent(year)}&course=${encodeURIComponent(course)}`),
   getLoginNames: (year, course, regNo) => request(`/alumni-login/names?year=${encodeURIComponent(year)}&course=${encodeURIComponent(course)}&regNo=${encodeURIComponent(regNo)}`),
-  alumniLogin: (data) => request('/auth/alumni-login', { method: 'POST', body: JSON.stringify(data) })
+  alumniLogin: (data) => request('/auth/alumni-login', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Admin Excel Persons & Import/Export
+  getExcelPersons: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/admin/excel-persons?${query}`);
+  },
+  addExcelPerson: (data) => request('/admin/excel-persons', { method: 'POST', body: JSON.stringify(data) }),
+  deleteExcelPerson: (id) => request(`/admin/excel-persons/${id}`, { method: 'DELETE' }),
+  uploadExcelFile: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request('/admin/excel-upload', { method: 'POST', body: formData });
+  },
+  downloadExcelFile: async () => {
+    const token = getAuthToken();
+    const response = await fetch(`${API_URL}/admin/excel-export`, {
+      headers: token ? { 'x-auth-token': token } : {}
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || 'Failed to download Excel file');
+    }
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'gvp-alumni-excel-data.xlsx';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  }
 };

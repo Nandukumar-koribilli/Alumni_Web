@@ -2,11 +2,19 @@ const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const ExcelJS = require('exceljs');
 const {
   User, AlumniRecord, Event, AlumniStory, AlumniStack,
   Notification, GalleryImage, HeritageEvent, Sponsor,
   Entrepreneur, Contact, Subscriber, AlumniProfile, CourseOffered
 } = require('./models');
+const { parseAlumniWorksheet, extractYear, normalizeCourse } = require('./excel-helpers');
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
 
 const JWT_SECRET = process.env.JWT_SECRET || 'gvp-alumni-portal-secret-key-2024';
 
@@ -172,6 +180,7 @@ router.get('/alumni-login/years', async (req, res) => {
         years = courseYears.map(String);
       }
     }
+    years = years.filter((y) => /^\d{4}$/.test(String(y)));
     years.sort((a, b) => Number(a) - Number(b));
     res.json({ success: true, data: years });
   } catch (err) {
@@ -301,8 +310,9 @@ router.post('/auth/alumni-login', async (req, res) => {
 
 router.get('/alumni-records/summary', async (req, res) => {
   try {
-    const [totalAlumni, totalEvents, verifiedGrads, distinctIndustries] = await Promise.all([
+    const [totalAlumni, totalExcelPersons, totalEvents, verifiedGrads, distinctIndustries] = await Promise.all([
       AlumniRecord.estimatedDocumentCount(),
+      AlumniProfile.countDocuments(),
       Event.countDocuments({ isActive: true }),
       User.countDocuments({ role: 'alumni' }),
       AlumniRecord.distinct('industry')
@@ -310,14 +320,15 @@ router.get('/alumni-records/summary', async (req, res) => {
     res.json({
       success: true,
       data: {
-        totalAlumni: totalAlumni || 1420,
-        totalEvents: totalEvents || 18,
-        activeMembers: verifiedGrads || 650,
-        industryCount: distinctIndustries.length || 12
+        totalAlumni: totalAlumni || 0,
+        totalExcelPersons: totalExcelPersons || 0,
+        totalEvents: totalEvents || 0,
+        activeMembers: verifiedGrads || 0,
+        industryCount: distinctIndustries.length || 0
       }
     });
   } catch (err) {
-    res.json({ success: true, data: { totalAlumni: 1420, totalEvents: 18, activeMembers: 650, industryCount: 12 } });
+    res.json({ success: true, data: { totalAlumni: 0, totalExcelPersons: 0, totalEvents: 0, activeMembers: 0, industryCount: 0 } });
   }
 });
 
@@ -641,6 +652,231 @@ router.get('/subscribers/admin/all', requireAdmin, async (req, res) => {
   try {
     const list = await Subscriber.find().sort({ subscribedAt: -1 }).lean();
     res.json({ success: true, data: list });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ==========================================
+// 8. ADMIN EXCEL PERSONS & EXCEL IMPORT/EXPORT
+// ==========================================
+router.get('/admin/excel-persons', requireAdmin, async (req, res) => {
+  try {
+    const { q, year, course, page = 1, limit = 1000 } = req.query;
+    const query = {};
+
+    if (year && year !== 'all') query.year = String(year);
+    if (course && course !== 'all') query.course = String(course);
+
+    if (q && String(q).trim()) {
+      const escaped = String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      query.$or = [
+        { name: regex },
+        { regNo: regex },
+        { course: regex },
+        { batch: regex },
+        { year: regex },
+        { email: regex },
+        { whatsapp: regex },
+        { college: regex },
+        { journey: regex },
+        { fatherName: regex }
+      ];
+    }
+
+    const safeLimit = Math.min(2000, Math.max(1, Number(limit) || 1000));
+    const skip = (Math.max(1, Number(page)) - 1) * safeLimit;
+
+    const [persons, total, totalAll, years, courses] = await Promise.all([
+      AlumniProfile.find(query)
+        .sort({ createdAt: -1, year: -1, name: 1 })
+        .skip(skip)
+        .limit(safeLimit)
+        .lean(),
+      AlumniProfile.countDocuments(query),
+      AlumniProfile.countDocuments(),
+      AlumniProfile.distinct('year'),
+      AlumniProfile.distinct('course')
+    ]);
+
+    years.sort((a, b) => String(a).localeCompare(String(b)));
+    courses.sort((a, b) => String(a).localeCompare(String(b)));
+
+    res.json({
+      success: true,
+      data: persons,
+      total,
+      totalAll,
+      years,
+      courses,
+      pagination: {
+        total,
+        page: Number(page) || 1,
+        pages: Math.ceil(total / safeLimit) || 1
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/admin/excel-persons', requireAdmin, async (req, res) => {
+  try {
+    const {
+      name, batch, year, course, regNo, college,
+      parentName, fatherName, birthday, interests,
+      journey, support, whatsapp, email, photoUrl
+    } = req.body;
+
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, message: 'Full Name is required' });
+    }
+
+    const cleanBatch = String(batch || year || '').trim();
+    const resolvedYear = year && String(year).trim()
+      ? String(year).trim()
+      : extractYear(cleanBatch);
+    const resolvedCourse = normalizeCourse(course);
+
+    let resolvedRegNo = regNo ? String(regNo).trim() : '';
+    if (!resolvedRegNo) {
+      const count = await AlumniProfile.countDocuments();
+      const prefix = /^\d{4}$/.test(resolvedYear) ? resolvedYear : 'MISC';
+      resolvedRegNo = `GVP${prefix}${String(count + 1).padStart(4, '0')}`;
+    }
+
+    const created = await AlumniProfile.create({
+      name: String(name).trim(),
+      batch: cleanBatch,
+      year: resolvedYear,
+      course: resolvedCourse,
+      regNo: resolvedRegNo,
+      college: String(college || '').trim(),
+      parentName: String(parentName || '').trim(),
+      fatherName: String(fatherName || '').trim(),
+      birthday: String(birthday || '').trim(),
+      interests: String(interests || '').trim(),
+      journey: String(journey || '').trim(),
+      support: String(support || '').trim(),
+      whatsapp: String(whatsapp || '').trim(),
+      email: String(email || '').trim().toLowerCase(),
+      photoUrl: String(photoUrl || '').trim(),
+      source: 'manual'
+    });
+
+    res.status(201).json({
+      success: true,
+      message: `${created.name} added to Excel alumni records`,
+      data: created
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'A person with the same year, course, registration number, and name already exists.'
+      });
+    }
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/admin/excel-persons/:id', requireAdmin, async (req, res) => {
+  try {
+    const deleted = await AlumniProfile.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Person record not found' });
+    }
+    res.json({ success: true, message: 'Person removed from Excel records' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/admin/excel-upload', requireAdmin, upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'Please upload an Excel (.xlsx) file' });
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(req.file.buffer);
+
+    const ws = workbook.getWorksheet('Form Responses 1') || workbook.worksheets.find((sheet) => sheet.rowCount > 1);
+    if (!ws) {
+      return res.status(400).json({ success: false, message: 'No worksheet with data rows found in the uploaded file' });
+    }
+
+    const existingCount = await AlumniProfile.countDocuments();
+    const parsed = parseAlumniWorksheet(ws, {
+      source: 'upload',
+      startSequence: existingCount + 1
+    });
+
+    if (parsed.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid person rows found in the Excel sheet' });
+    }
+
+    let added = 0;
+    let skipped = 0;
+
+    try {
+      const inserted = await AlumniProfile.insertMany(parsed, { ordered: false });
+      added = inserted.length;
+      skipped = parsed.length - added;
+    } catch (bulkErr) {
+      if (bulkErr.insertedDocs) {
+        added = bulkErr.insertedDocs.length;
+        skipped = parsed.length - added;
+      } else if (bulkErr.code === 11000) {
+        skipped = parsed.length;
+      } else {
+        throw bulkErr;
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      message: `Excel processed: ${added} added, ${skipped} duplicates skipped.`,
+      data: { added, skipped, totalInFile: parsed.length }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: `Excel upload failed: ${err.message}` });
+  }
+});
+
+router.get('/admin/excel-export', requireAdmin, async (req, res) => {
+  try {
+    const persons = await AlumniProfile.find().sort({ year: 1, name: 1 }).lean();
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Alumni Excel Data');
+    sheet.columns = [
+      { header: 'Reg No', key: 'regNo', width: 16 },
+      { header: 'Full Name', key: 'name', width: 28 },
+      { header: 'Year', key: 'year', width: 10 },
+      { header: 'Batch', key: 'batch', width: 16 },
+      { header: 'Course / Stream', key: 'course', width: 28 },
+      { header: 'College / Campus', key: 'college', width: 38 },
+      { header: 'Email Id', key: 'email', width: 28 },
+      { header: 'Whatsapp Number', key: 'whatsapp', width: 18 },
+      { header: "Father's Name", key: 'fatherName', width: 24 },
+      { header: 'Parent / Spouse', key: 'parentName', width: 24 },
+      { header: 'Birthday', key: 'birthday', width: 14 },
+      { header: 'Interests & Accomplishments', key: 'interests', width: 32 },
+      { header: 'Career Journey', key: 'journey', width: 36 },
+      { header: 'Support', key: 'support', width: 22 },
+      { header: 'Photo URL', key: 'photoUrl', width: 36 },
+      { header: 'Source', key: 'source', width: 10 }
+    ];
+
+    sheet.getRow(1).font = { bold: true };
+    persons.forEach((p) => sheet.addRow(p));
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="gvp-alumni-excel-data.xlsx"');
+    res.send(Buffer.from(buffer));
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

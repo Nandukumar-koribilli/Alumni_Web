@@ -17,33 +17,7 @@ const mongoose = require('mongoose');
 const ExcelJS = require('exceljs');
 const connectDB = require('./db');
 const { AlumniProfile, CourseOffered } = require('./models');
-
-// Extract the starting year from various batch formats like "1989-1992", "2011 2015", "2022", etc.
-function extractYear(batchStr) {
-  if (!batchStr) return null;
-  const s = String(batchStr).trim();
-  // Match the first 4-digit year
-  const match = s.match(/(\d{4})/);
-  return match ? match[1] : null;
-}
-
-// Extract text from a cell value (handles plain strings, rich text, and hyperlink objects)
-function cellText(value) {
-  if (!value) return '';
-  if (typeof value === 'string') return value.trim();
-  if (typeof value === 'number') return String(value);
-  // ExcelJS hyperlink object: { text: "...", hyperlink: "..." }
-  if (value.text) return String(value.text).trim();
-  // ExcelJS rich text: { richText: [{ text: "..." }, ...] }
-  if (value.richText) return value.richText.map(r => r.text || '').join('').trim();
-  return String(value).trim();
-}
-
-// Normalize course/stream names for consistent storage
-function normalizeCourse(stream) {
-  if (!stream) return '';
-  return cellText(stream).replace(/\s+/g, ' ');
-}
+const { parseAlumniWorksheet } = require('./excel-helpers');
 
 async function seedProfiles() {
   const filePath = path.resolve(__dirname, '..', 'Profile for Souvenir  .xlsx');
@@ -56,35 +30,7 @@ async function seedProfiles() {
     return 0;
   }
 
-  const profiles = [];
-  let rowIndex = 0;
-
-  ws.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return; // Skip header
-
-    const name = row.getCell(2).value; // Full Name
-    const batch = row.getCell(5).value; // Batch
-    const stream = row.getCell(6).value; // Stream
-
-    if (!name || !batch) return;
-
-    const year = extractYear(cellText(batch));
-    if (!year) return;
-
-    const course = normalizeCourse(stream);
-    if (!course) return;
-
-    rowIndex++;
-    // Generate a registration number based on year + index (since the Excel doesn't have regNo)
-    const regNo = `GVP${year}${String(rowIndex).padStart(4, '0')}`;
-
-    profiles.push({
-      year,
-      course,
-      regNo,
-      name: cellText(name)
-    });
-  });
+  const profiles = parseAlumniWorksheet(ws, { source: 'excel', startSequence: 1 });
 
   if (profiles.length === 0) {
     console.log('No profiles found to seed.');

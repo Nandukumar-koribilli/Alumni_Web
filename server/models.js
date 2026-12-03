@@ -177,7 +177,19 @@ const alumniProfileSchema = new mongoose.Schema({
   year: { type: String, required: true, trim: true, index: true },
   course: { type: String, required: true, trim: true, index: true },
   regNo: { type: String, required: true, trim: true, index: true },
-  name: { type: String, required: true, trim: true, index: true }
+  name: { type: String, required: true, trim: true, index: true },
+  batch: { type: String, default: '', trim: true },
+  college: { type: String, default: '', trim: true },
+  parentName: { type: String, default: '', trim: true },
+  fatherName: { type: String, default: '', trim: true },
+  birthday: { type: String, default: '', trim: true },
+  interests: { type: String, default: '', trim: true },
+  journey: { type: String, default: '', trim: true },
+  support: { type: String, default: '', trim: true },
+  whatsapp: { type: String, default: '', trim: true },
+  email: { type: String, default: '', trim: true, lowercase: true },
+  photoUrl: { type: String, default: '', trim: true },
+  source: { type: String, default: 'excel', trim: true }
 }, { timestamps: true });
 
 alumniProfileSchema.index({ year: 1, course: 1 });
